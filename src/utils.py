@@ -65,3 +65,18 @@ def search_bbox(cfg: dict, buffer_deg: float = 0.01) -> tuple[float, float, floa
 def season_temporal(cfg: dict, year: int) -> tuple[str, str]:
     return (f"{year}-{cfg['period']['season_start']}", f"{year}-{cfg['period']['season_end']}")
 
+##HLS: SEARCH, DOWNLOAD, FMASK, GCC, AOI AVERAGING
+
+#blue/green/red band names are the same in HLSL30 and HLSS30, so GCC uses one set
+hls_bands = ("B02", "B03", "B04", "Fmask")
+hls_fill = -9999
+
+#fmask v2.0 bit positions. bits 6-7 = aerosol level (not used)
+#this comes from the HLS Product User Guide Table 9
+fmask_bits = {"cirrus": 0, "cloud": 1, "adjacent": 2, "shadow": 3, "snow_ice": 4, "water": 5}
+fmask_fill = 255
+
+#e.g. HLS.L30.T04WEB.2021180T222543.v2.0.B03.tif
+hls_name_re = re.compile(
+    r"HLS\.(?P<sensor>[LS]30)\.T(?P<tile>\w{5})\.(?P<datetime>\d{7}T\d{6})\.v(?P<version>[\d.]+)\.(?P<band>\w+)\.tif$"
+)
