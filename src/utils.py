@@ -34,4 +34,19 @@ def load_config(path: str | Path) -> dict:
     if cfg["hls"]["aoi_size_pixels"] % 2 == 0:
         raise ValueError("hls.aoi_size_pixels must be odd (1, 3, 5, ...)")
     return cfg
+
+#return and create the data/output folders for the given site
+def get_paths(cfg: dict, root: str | Path = ".") -> dict[str, Path]:
+    root = Path(root)
+    site = cfg["site"]["name"]
+    paths = {
+        "hls_raw": root / cfg["paths"]["data_dir"] / site / "hls",
+        "phenocam_raw": root / cfg["paths"]["data_dir"] / site /
+    "phenocam",
+        "smap_raw": root / cfg["paths"]["data_dir"] / site / "smap",
+        "output": root / cfg["paths"]["output_dir"] / site,
+    }
+    for p in paths.values():
+        p.mkdir(parents=True, exist_ok=True)
+    return paths
     
