@@ -67,6 +67,7 @@ def season_temporal(cfg: dict, year: int) -> tuple[str, str]:
 
 ##HLS: SEARCH, DOWNLOAD, FMASK, GCC, AOI AVERAGING
 
+hls_products = ["HLSL30", "HLSS30"]
 #blue/green/red band names are the same in HLSL30 and HLSS30, so GCC uses one set
 hls_bands = ("B02", "B03", "B04", "Fmask")
 hls_fill = -9999
@@ -80,3 +81,25 @@ fmask_fill = 255
 hls_name_re = re.compile(
     r"HLS\.(?P<sensor>[LS]30)\.T(?P<tile>\w{5})\.(?P<datetime>\d{7}T\d{6})\.v(?P<version>[\d.]+)\.(?P<band>\w+)\.tif$"
 )
+
+#search NASA (using earthaccess) for HLSL30 + HLSS30 granules over the area of interest, one season per year
+def search_hls(cfg: dict) -> list:
+    import earthaccess
+    earthaccess.login()
+    granules = []
+    for product in hls_products:
+        for year in years(cfg):
+            granules += earthaccess.search_data(
+                short_name=product,
+                version=cfg["hls"]["version"],
+                bounding_box=search_bbox(cfg),
+                temporal=season_temporal(cfg, year),
+                cloud_cover=(0,
+cfg["hls"].get("max_scene_cloud_cover", 100)),
+            )
+    print(f"Found {len(granules)} HLS granules")
+    return granules
+    
+
+
+                
