@@ -49,4 +49,8 @@ def get_paths(cfg: dict, root: str | Path = ".") -> dict[str, Path]:
     for p in paths.values():
         p.mkdir(parents=True, exist_ok=True)
     return paths
+
+#list of years in the study period
+def years(cfg: dict) -> list[int]:
+    return list(range(cfg["period"]["start_year"], cfg["period"]["end_year"] + 1))
     
