@@ -7,6 +7,8 @@ import pandas as pd
 
 pheno_metrics = ("sos", "pos", "eos")
 
+##CONFIGURATION AND PATHS
+
 #configuration and paths
 required_config = {
     "site": ["name", "phenocam_site", "phenocam_roi", "lat", "lon"],
@@ -58,3 +60,8 @@ def years(cfg: dict) -> list[int]:
 def search_bbox(cfg: dict, buffer_deg: float = 0.01) -> tuple[float, float, float, float]:
     lat, lon = cfg["site"]["lat"], cfg["site"]["lon"]
     return (lon - buffer_deg, lat - buffer_deg, lon + buffer_deg, lat + buffer_deg)
+
+#(start, end) date strings for one year's search window
+def season_temporal(cfg: dict, year: int) -> tuple[str, str]:
+    return (f"{year}-{cfg['period']['season_start']}", f"{year}-{cfg['period']['season_end']}")
+
