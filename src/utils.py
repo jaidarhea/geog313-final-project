@@ -53,4 +53,8 @@ def get_paths(cfg: dict, root: str | Path = ".") -> dict[str, Path]:
 #list of years in the study period
 def years(cfg: dict) -> list[int]:
     return list(range(cfg["period"]["start_year"], cfg["period"]["end_year"] + 1))
-    
+
+#small (lon_min, lat_min, lon_max, lat_max) box around the AOI center for granule searches
+def search_bbox(cfg: dict, buffer_deg: float = 0.01) -> tuple[float, float, float, float]:
+    lat, lon = cfg["site"]["lat"], cfg["site"]["lon"]
+    return (lon - buffer_deg, lat - buffer_deg, lon + buffer_deg, lat + buffer_deg)
