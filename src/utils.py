@@ -16,3 +16,22 @@ required_config = {
     "phenology": ["threshold"],
     "paths": ["data_dir", "output_dir"],
 }
+
+#read a YAML configuration file and check that all required keys are present
+def load_config(path: str | Path) -> dict:
+    import yaml
+    with open(path) as f:
+        cfg = yaml.safe_load(f)
+
+    missing = [
+        f"{section}.{key}"
+        for section, keys in required_config.items()
+        for key in keys
+        if key not in cfg.get(section, {})
+    ]
+    if missing:
+        raise KeyError(f"Config {path} is missing: {', '.join(missing)}")
+    if cfg["hls"]["aoi_size_pixels"] % 2 == 0:
+        raise ValueError("hls.aoi_size_pixels must be odd (1, 3, 5, ...)")
+    return cfg
+    
