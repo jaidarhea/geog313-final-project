@@ -143,6 +143,14 @@ def group_hls_files(hls_dir: str | Path) -> pd.DataFrame:
     wide["date"] = pd.to_datetime(wide["datetime"].str[:7], format="%Y%j")
     return wide.sort_values("date").reset_index(drop=True)
 
+#true where any selected Fmask bit is set or where Fmask is fill (255)
+def fmask_bad(fmask: np.ndarray, bits: list[str]) -> np.ndarray:
+    flag = 0
+    for name in bits:
+        flag |= 1 << fmask_bits[name]
+    fmask = np.asarray(fmask).astype(np.uint8)
+    return ((fmask & flag) != 0) | (fmask == fmask_fill)
+
 
 
                 
