@@ -122,6 +122,26 @@ def download_hls(granules: list, cfg: dict, root: str | Path = ".") -> Path:
         earthaccess.download(todo, local_path=str(out_dir))
     return out_dir
 
+#index local HLS files into one row per granule, with a column per band path. Granules missing any of four bands are dropped
+def group_hls_files(hls_dir: str | Path) -> pd.DataFrame:
+    records = []
+    for f in Path(hls_dir).glob("HLS.*.tif"):
+        m = hls_name_re.search(f.name)
+        if m:
+            records.append({**m.groupdict(), "path": f})
+    if not records:
+        raise FileNotFoundError(f"No HLS files found in {hls_dir}")
+
+    df = pd.DataFrame(records)
+    wide = df.pivot_table(
+        index=["sensor", "tile", "datetime"],
+        columns="band",
+        values="path",
+        aggfunc="first",
+    ).reset_index()
+    wide = wide.dropna(subset=list(hls_bands))
+    wide["date"] = pd.to_datetime(wide["datetime"].str[:7], format="%Y%j")
+    return wide.sort_values("date").reset_index(drop=True)
 
 
 
