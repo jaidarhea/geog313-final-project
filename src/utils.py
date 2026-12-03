@@ -109,7 +109,20 @@ def hls_band_urls(granules: list, bands: tuple[str, ...] = hls_bands) -> list[st
             if m and m["band"] in bands:
                 urls.append(url)
     return urls
-    
+
+#download RGB and Fmask COGs for each granule and skip files already on disk
+def download_hls(granules: list, cfg: dict, root: str | Path = ".") -> Path:
+    import earthaccess
+
+    out_dir = get_paths(cfg, root)["hls_raw"]
+    urls = hls_band_urls(granules)
+    todo = [u for u in urls if not (out_dir / u.rsplit("/", 1)[-1]).exists()]
+    print(f"{len(urls) - len(todo)} files already downloaded, {len(todo)} to download")
+    if todo:
+        earthaccess.download(todo, local_path=str(out_dir))
+    return out_dir
+
+
 
 
                 
