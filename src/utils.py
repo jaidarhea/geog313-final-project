@@ -99,6 +99,16 @@ cfg["hls"].get("max_scene_cloud_cover", 100)),
             )
     print(f"Found {len(granules)} HLS granules")
     return granules
+
+#keep only band files we need (RGB + Fmask) from each granule's download links
+def hls_band_urls(granules: list, bands: tuple[str, ...] = hls_bands) -> list[str]:
+    urls = []
+    for g in granules:
+        for url in g.data_links():
+            m = hls_name_re.search(url.rsplit("/", 1)[-1])
+            if m and m["band"] in bands:
+                urls.append(url)
+    return urls
     
 
 
