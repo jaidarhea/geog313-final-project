@@ -151,6 +151,15 @@ def fmask_bad(fmask: np.ndarray, bits: list[str]) -> np.ndarray:
     fmask = np.asarray(fmask).astype(np.uint8)
     return ((fmask & flag) != 0) | (fmask == fmask_fill)
 
+#green chromatic coordinate: g/(r+g+b)
+#pixels with fill or non-positive reflectance return NaN
+#0.0001 HLS scale factor cancels in the ratio so raw digital numbers can be used directly
+def compute_gcc(red: np.ndarray, green: np.ndarray, blue: np.ndarray) -> np.ndarray:
+    r, g, b = (np.asarray(x, dtype="float64") for x in (red, green, blue))
+    valid = (r > 0) & (g > 0) & (b > 0)
+    gcc = np.full(r.shape, np.nan)
+    gcc[valid] = g[valid] / (r[valid] + g[valid] + b[valid])
+    return gcc
 
 
                 
