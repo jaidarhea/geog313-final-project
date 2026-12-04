@@ -176,4 +176,27 @@ def read_aoi_window(path: str | Path, lat: float, lon: float, size: int) -> np.n
             return None
         return src.read(1, window=Window(col - half, row - half, size, size))
 
-    
+#Fmask, compute GCC, and summarize one granule over the AOI
+#'paths' map band name -> file path (one row of group_hls_files())
+def hls_aoi_stats(paths: dict, cfg: dict, aoi_size: int | None = None) -> dict | None:
+    size = aoi_size or cfg["hls"]["aoi_size_pixels"]
+    lat, lon = cfg["site"]["lat"], cfg["site"]["lon"]
+
+    arrays = {b: read_aoi_window(paths[b], lat, lon, size) for b in hls_bands}
+    if any(a is None for a in arrays.values()):
+        return None
+
+    gcc = compute_gcc(arrays["B04"], arrays["B03"], arrays["B02"])
+    gcc[fmask_bad(arrays["Fmask"], cfg["hls"]["fmask_bits"])] = np.nan
+
+    n_total = gcc.size
+    n_valid = int(np.isfinite(gcc).sum())
+    return {
+        "gcc_mean": float(np.nanmean(gcc)) if n_valid else np.nan,
+        "gcc_std": float(np.nanstd(gcc)) if n_valid else np.nan,
+        "n_valid": n_valid,
+        "n_total": n_total,
+        "valid_fraction": n_valid / n_total,
+    }
+
+
