@@ -219,4 +219,18 @@ def hls_gcc_timeseries(cfg: dict, root: str | Path = ".", aoi_size: int | None =
         df["aoi_size"] = size
         return df
 
-    
+#drop poorly observed granules then combine same-day observations (overlapping tiles, or L30 + S30 on same day) with valid pixel-weighted mean
+def hls_daily(df: pd.DataFrame, min_valid_fraction: float) -> pd.DataFrame:
+    good = df[df["valid_fraction"] >= min_valid_fraction].copy()
+    good["w"] = good["gcc_mean"] * good["n_valid"]
+    daily = good.groupby("date").agg(
+        w=("w", "sum"),
+        n_valid=("n_valid", "sum"),
+        n_obs=("gcc_mean", "size"),
+        sensors=("sensor", lambda s: "+".join(sorted(set(s)))),
+    )
+    daily["gcc"] = daily["w"] / daily["n_valid"]
+    daily = daily.drop(columns="w").reset_index()
+    daily["year"] = daily["date"].dt.year
+    daily["doy"] = daily["date"].dt.dayofyear
+    return daily
