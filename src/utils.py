@@ -161,5 +161,19 @@ def compute_gcc(red: np.ndarray, green: np.ndarray, blue: np.ndarray) -> np.ndar
     gcc[valid] = g[valid] / (r[valid] + g[valid] + b[valid])
     return gcc
 
+#read a size x size pixel window centered on (lat, lon) from a raster
+#returns None if the window falls partly outside the tile
+def read_aoi_window(path: str | Path, lat: float, lon: float, size: int) -> np.ndarray | None:
+    import rasterio
+    from pyproj import Transformer
+    from rasterio.windows import Window
 
-                
+    with rasterio.open(path) as src:
+        x, y = Transformer.from_crs("EPSG:4326", src.crs, always_xy=True).transform(lon, lat)
+        row, col = src.index(x, y)
+        half = size // 2
+        if row - half < 0 or col - half < 0 or row + half >= src.height or col + half >= src.width:
+            return None
+        return src.read(1, window=Window(col - half, row - half, size, size))
+
+    
