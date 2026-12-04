@@ -199,4 +199,24 @@ def hls_aoi_stats(paths: dict, cfg: dict, aoi_size: int | None = None) -> dict |
         "valid_fraction": n_valid / n_total,
     }
 
+#one row per HLS granule with AOI-mean GCC and the valid-pixel center (quality flag)
+#keeps all granules, including fully masked ones, so you can see what was dropped
+#run with aoi_sizee=1, 3, 5 for AOI sensitivity test
+def hls_gcc_timeseries(cfg: dict, root: str | Path = ".", aoi_size: int | None = None) -> pd.DataFrame:
+    size = aoi_size or cfg["hls"]["aoi_size_pixels"]
+    files = group_hls_files(get_paths(cfg, root)["hls_raw"])
 
+    rows = []
+    for _, f in files.iterrows():
+        stats = hls_aoi_stats({b: f[b] for b in hls_bands}, cfg, aoi_size=size)
+        if stats is None: #AOI on the tile edge
+            continue
+        rows.append({"date": f["date"], "sensor": f["sensor"], "tile": f["tile"], **stats})
+
+        df = pd.DataFrame(rows)
+        df["year"] = df["date"].dt.year
+        df["doy"] = df["date"].dt.dayofyear
+        df["aoi_size"] = size
+        return df
+
+    
