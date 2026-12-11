@@ -239,7 +239,6 @@ def hls_daily(df: pd.DataFrame, min_valid_fraction: float) -> pd.DataFrame:
 
 #download once and read PhenoCam 1-day ROI summary restricted to the study years
 #returns date, year, doy, gcc_90 (plus smooth_gcc_90 / image_count if present)
-
 phenocam_url = "https://phenocam.nau.edu/data/archive/{site}/ROI/{site}_{roi}_1day.csv"
 
 def load_phenocam_gcc(cfg: dict, root: str | Path = ".", refresh: bool = False) -> pd.DataFrame:
@@ -255,3 +254,70 @@ def load_phenocam_gcc(cfg: dict, root: str | Path = ".", refresh: bool = False) 
     keep = [c for c in ("date", "year", "doy", "image_count", "gcc_90", "smooth_gcc_90") if c in df]
     df = df[keep]
     return df[df["year"].isin(years(cfg))].reset_index(drop=True)
+
+#SMAP L4 SEARCH, POINT EXTRACTION, DAILY AGGREGATION
+
+#search for SMAP L4 3-hourly granules covering the AOI, one per year
+smap_vars = ("sm_surface", "sm_rootzone", "snow_mass", "soil_temp_layer1")
+smap_fill = -9999.0
+smap_time_re = re.compile(r"_(\d{8}T\d{6})_")
+
+def search_smap(cfg: dict) -> list:
+    import earthaccess
+
+    earthaccess.login()
+    granules = []
+    for year in years(cfg):
+        granules += earthaccess.search_data(
+            short_name=cfg["smap"]["short_name"],
+            version=cfg["smap"]["version"],
+            bounding_box=search_bbox(cfg),
+            temporal=season_temporal(cfg, year),
+        )
+    print(f"Found {len(granules)} SMAP granules")
+    return granules
+
+#row/col of 9km EASE-Grid 2.0 cell containing (lat, lon)
+#global EASE2 grid is cylindrical so lat is constant along rows and long along columns
+#reading one row/col avoids loading 2-D arrays
+def smap_cell_index(h5, lat: float, lon: float) -> tuple[int, int]:
+    lats = h5["cell_lat"][:, 0]
+    lons = h5["cell_lon"][0, :]
+    return int(np.abs(lats - lat).argmin()), int(np.abs(lons - lon).argmin())
+
+#stream each SMAP L4 file and read only the AOI's 9km cell (no full downloads; each file is ~140MB)
+#results are appended to a cache CSV after every batch, so an interrupted run resumes where it stopped
+def extract_smap_point(cfg: dict, granules: list, root: str | Path = ".", batch_size: int = 50) -> pd.DataFrame:
+    cache = get_paths(cfg, root)["smap_raw"] / "smap_l4_3hourly.csv"
+    done = set(pd.read_csv(cache)["granule"]) if cache.exists() else set()
+    todo = [g for g in granules if g["umm"]["GranuleUR"] not in done]
+    print(f"{len(done)} SMAP granules cached, {len(todo)} to extract")
+
+    lat, lon = cfg["site"]["lat"], cfg["site"]["lon"]
+    idx = None
+    for start in range(0, len(todo), batch_size):
+        batch = todo[start : start + batch_size]
+        rows = []
+        for g, fobj in zip(batch, earthaccess.open(batch)):
+            name = g["umm"]["GranuleUR"]
+            with h5py.File(fobj, "r") as h5:
+                if idx is None:
+                    idx = smap_cell_index(h5, lat, lon)
+                    print(
+                        f"SMAP cell row={idx[0]}, col={idx[1]}, center "
+                        f"({h5['cell_lat'][idx]:.3f}, {h5['cell_lon'][idx]:.3f})"
+                    )
+                geo = h5["Geophysical_Data"]
+                row = {"granule": name, "time": pd.to_datetime(smap_time_re.search(name)[1])}
+                for var in smap_vars:
+                    row[var] = float(geo[var][idx]) if var in geo else np.nan
+            rows.append(row)
+        pd.DataFrame(rows).to_csv(cache, mode="a", header=not cache.exists(), index=False)
+        print(f"  extracted {min(start + batch_size, len(todo))}/{len(todo)}")
+
+    df = pd.read_csv(cache, parse_dates=["time"])
+    df[list(smap_vars)] = df[list(smap_vars)].where(df[list(smap_vars)] != smap_fill)
+    return df.sort_values("time").reset_index(drop=True)
+
+
+
