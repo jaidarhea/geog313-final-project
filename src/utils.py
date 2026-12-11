@@ -234,3 +234,24 @@ def hls_daily(df: pd.DataFrame, min_valid_fraction: float) -> pd.DataFrame:
     daily["year"] = daily["date"].dt.year
     daily["doy"] = daily["date"].dt.dayofyear
     return daily
+
+#PHENOCAM 1-DAY GCC SUMMARY
+
+#download once and read PhenoCam 1-day ROI summary restricted to the study years
+#returns date, year, doy, gcc_90 (plus smooth_gcc_90 / image_count if present)
+
+phenocam_url = "https://phenocam.nau.edu/data/archive/{site}/ROI/{site}_{roi}_1day.csv"
+
+def load_phenocam_gcc(cfg: dict, root: str | Path = ".", refresh: bool = False) -> pd.DataFrame:
+    site, roi = cfg["site"]["phenocam_site"], cfg["site"]["phenocam_roi"]
+    url = phenocam_url.format(site=site, roi=roi)
+    cache = get_paths(cfg, root)["phenocam_raw"] / url.rsplit("/", 1)[-1]
+
+    if refresh or not cache.exists():
+        print(f"Downloading {url}")
+        urllib.request.urlretrieve(url, cache)
+
+    df = pd.read_csv(cache, comment="#", parse_dates=["date"])
+    keep = [c for c in ("date", "year", "doy", "image_count", "gcc_90", "smooth_gcc_90") if c in df]
+    df = df[keep]
+    return df[df["year"].isin(years(cfg))].reset_index(drop=True)
