@@ -319,5 +319,244 @@ def extract_smap_point(cfg: dict, granules: list, root: str | Path = ".", batch_
     df[list(smap_vars)] = df[list(smap_vars)].where(df[list(smap_vars)] != smap_fill)
     return df.sort_values("time").reset_index(drop=True)
 
+#aggregate 3-hourly SMAP to daily means and flag snow-free days
+def smap_daily(df: pd.DataFrame, snow_mass_threshold: float) -> pd.DataFrame:
+    daily = df.set_index("time")[list(SMAP_VARS)].resample("D").mean().dropna(how="all").reset_index()
+    daily = daily.rename(columns={"time": "date"})
+    daily["year"] = daily["date"].dt.year
+    daily["doy"] = daily["date"].dt.dayofyear
+    daily["snow_free"] = daily["snow_mass"] < snow_mass_threshold
+    return daily 
+
+#PHENOLOGICAL MARKERS (SOS/POS/EOS)
+
+#same method for both sources (HLS and PhenoCam):
+    #1. smooth_season(): put one season on a daily grid and smooth or fit it
+        #savgol: linear interpolation to daily then Savitzky-Golay filter
+        #double_logistic: fit a double-logistic curve (Beck et al. 2006)
+    #2. threshold_dates(): amplitude threshold (White et al. 1997; Bolton et al. 2020)
+        #POS = day of smoothed maximum
+        #SOS = day of rising limb crosses base_spring + threshold * (peak - base_spring)
+        #EOS = day falling limb crosses base_fall + threshold * (peak - base_fall)
+
+PHENO_DEFAULTS = {"method": "savgol", "smooth_window": 21, "polyorder": 2, "min_obs": 5}
+SPRING_BASELINES = ("pooled", "per_year")
+
+#drop NaNs, sort by doy, and average duplicate days
+def _clean_season(doy, values) -> tuple[np.ndarray, np.ndarray]:
+    s = pd.Series(np.asarray(values, dtype=float), index=np.asarray(doy, dtype=float))
+    s = s[np.isfinite(s.values)].groupby(level=0).mean().sort_index()
+    return s.index.to_numpy(), s.to_numpy()
+
+#double-logistic seasonal curve: rises around t1 (rate k1), falls around t2 (rate k2)
+def double_logistic(t, vmin, vmax, k1, t1, k2, t2):
+    return vmin + (vmax - vmin) * (1 / (1 + np.exp(-k1 * (t - t1))) - 1 / (1 + np.exp(-k2 * (t - t2))))
+
+#put one season of GCC on a daily grid (first to last observation) and smooth or fit it
+#returns (daily_doy, smoothed_values). both are empty if there are fewer than min_obs points
+def smooth_season(
+    doy,
+    values,
+    method: str = "savgol",
+    smooth_window: int = 21,
+    polyorder: int = 2,
+    min_obs: int = 5,
+) -> tuple[np.ndarray, np.ndarray]:
+    x, y = _clean_season(doy, values)
+    if len(x) < min_obs:
+        return np.array([]), np.array([])
+
+    grid = np.arange(np.ceil(x[0]), np.floor(x[-1]) + 1)
+
+    if method == "savgol":
+        from scipy.signal import savgol_filter
+
+        daily = np.interp(grid, x, y)
+        window = min(smooth_window, len(grid) if len(grid) % 2 else len(grid) - 1)
+        if window <= polyorder:
+            return grid, daily
+        return grid, savgol_filter(daily, window, polyorder)
+
+    if method == "double_logistic":
+        from scipy.optimize import curve_fit
+
+        ipk = int(np.argmax(y))
+        p0 = [
+            np.min(y), np.max(y),
+            0.1, (x[0] + x[ipk]) / 2,
+            0.1, (x[ipk] + x[-1]) / 2,
+        ]
+        bounds = (
+            [0, 0, 0.005, x[0], 0.005, x[0]],
+            [1, 1, 1.0, x[-1], 1.0, x[-1]],
+        )
+        try:
+            params, _ = curve_fit(double_logistic, x, y, p0=p0, bounds=bounds, maxfev=20000)
+        except (RuntimeError, ValueError):
+            return grid, np.full(grid.shape, np.nan)
+        return grid, double_logistic(grid, *params)
+
+    raise ValueError(f"Unknown smoothing method: {method!r} (use 'savgol' or 'double_logistic')") 
+
+#linear interpolation of day where the curve crosses 'level' between two days
+def _crossing(x0, x1, y0, y1, level) -> float:
+    if y1 == y0:
+        return float(x0)
+    return float(x0 + (level - y0) * (x1 - x0) / (y1 - y0))
+
+#apply amplitude threshold to smoothed daily curve
+#returns SOS, POS, EOS and diagnostics
+#spring_base: fixed spring baseline; None = this season's own minimum
+def threshold_dates(grid: np.ndarray, smooth: np.ndarray, threshold: float = 0.5, spring_base: float | None = None) -> dict:
+    out = {"sos": np.nan, "pos": np.nan, "eos": np.nan, "peak_gcc": np.nan, "amplitude": np.nan}
+    if len(smooth) == 0 or not np.isfinite(smooth).any():
+        return out
+
+    ipk = int(np.nanargmax(smooth))
+    peak = smooth[ipk]
+    out["pos"], out["peak_gcc"] = float(grid[ipk]), float(peak)
+
+    # Rising limb: last day below the spring threshold before the peak.
+    spring = smooth[: ipk + 1]
+    base_s = np.nanmin(spring) if spring_base is None else min(spring_base, np.nanmin(spring))
+    level_s = base_s + threshold * (peak - base_s)
+    below = np.where(spring < level_s)[0]
+    if len(below):
+        i = below[-1]
+        out["sos"] = _crossing(grid[i], grid[i + 1], smooth[i], smooth[i + 1], level_s)
+
+    # Falling limb: first day below the fall threshold after the peak.
+    fall = smooth[ipk:]
+    base_f = np.nanmin(fall)
+    level_f = base_f + threshold * (peak - base_f)
+    below = np.where(fall < level_f)[0]
+    if len(below):
+        j = ipk + below[0]
+        out["eos"] = _crossing(grid[j - 1], grid[j], smooth[j - 1], smooth[j], level_f)
+
+    out["amplitude"] = float(peak - min(base_s, base_f))
+    return out
+
+#SOS, POS, EOS (day of year) for one season of GCC
+#smooth_kwargs go to smooth_season(): method, smooth_window, polyorder, min_obs
+#returns peak_gcc, amplitude, and n_obs so weak or poorly sampled seasons can be flagged
+ def extract_phenology_dates(doy, values, threshold: float = 0.5, spring_base: float | None = None, **smooth_kwargs) -> dict:
+    grid, smooth = smooth_season(doy, values, **smooth_kwargs)
+    dates = threshold_dates(grid, smooth, threshold, spring_base)
+    dates["first_doy"] = float(grid[0]) if len(grid) else np.nan
+    dates["last_doy"] = float(grid[-1]) if len(grid) else np.nan
+    dates["n_obs"] = int(np.isfinite(np.asarray(values, dtype=float)).sum())
+    return dates
+
+ #median across years of each season's smoothed minimum before the peak
+ def pooled_spring_baseline(df: pd.DataFrame, value_col: str, **smooth_kwargs) -> float:
+    mins = []
+    for _, g in df.groupby("year"):
+        grid, smooth = smooth_season(g["doy"].to_numpy(), g[value_col].to_numpy(), **smooth_kwargs)
+        if len(smooth) and np.isfinite(smooth).any():
+            mins.append(np.nanmin(smooth[: int(np.nanargmax(smooth)) + 1]))
+    return float(np.median(mins)) if mins else np.nan
+
+def _pheno_settings(cfg: dict) -> tuple[float, dict]:
+    p = cfg["phenology"]
+    return p["threshold"], {k: p.get(k, v) for k, v in PHENO_DEFAULTS.items()}
+
+#apply extract_phenology_dates() to each year, returns one row per year
+def phenology_table(df: pd.DataFrame, value_col: str, cfg: dict, source: str) -> pd.DataFrame:
+    threshold, kwargs = _pheno_settings(cfg)
+    mode = cfg["phenology"].get("spring_baseline", "pooled")
+    if mode not in SPRING_BASELINES:
+        raise ValueError(f"phenology.spring_baseline must be one of {SPRING_BASELINES}")
+    base = pooled_spring_baseline(df, value_col, **kwargs) if mode == "pooled" else None
+    base = None if base is not None and np.isnan(base) else base
+    rows = []
+    for year, g in df.groupby("year"):
+        dates = extract_phenology_dates(g["doy"].to_numpy(), g[value_col].to_numpy(), threshold, base, **kwargs)
+        rows.append({"year": year, "source": source, **dates})
+    out = pd.DataFrame(rows)
+    out["season_length"] = out["eos"] - out["sos"]
+    return out
+
+#long table (year, doy, smoothed, smoothed_norm, source) of the curves the dates came fromt for plotting paired HLS/PhenoCam seasons
+#smoothed_norm is scaled 0-1 within each year
+def smoothed_curves(df: pd.DataFrame, value_col: str, cfg: dict, source: str) -> pd.DataFrame:
+    _, kwargs = _pheno_settings(cfg)
+    parts = []
+    for year, g in df.groupby("year"):
+        grid, smooth = smooth_season(g["doy"].to_numpy(), g[value_col].to_numpy(), **kwargs)
+        if len(grid) == 0:
+            continue
+        lo, hi = np.nanmin(smooth), np.nanmax(smooth)
+        norm = (smooth - lo) / (hi - lo) if hi > lo else np.full(smooth.shape, np.nan)
+        parts.append(pd.DataFrame({"year": year, "doy": grid, "smoothed": smooth, "smoothed_norm": norm}))
+    out = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(
+        columns=["year", "doy", "smoothed", "smoothed_norm"]
+    )
+    out["source"] = source
+    return out
+
+#VALIDATION STATISTICS (HLS - PHENOCAM)
+
+#pair HLS and PhenoCam markers by year
+#diff_* = HLS - PhenoCam (days)
+def compare_phenology(hls: pd.DataFrame, phenocam: pd.DataFrame) -> pd.DataFrame:
+    m = hls.merge(phenocam, on="year", suffixes=("_hls", "_pc"))
+    for k in PHENO_METRICS:
+        m[f"diff_{k}"] = m[f"{k}_hls"] - m[f"{k}_pc"]
+    cols = ["year"] + [f"{k}_{s}" for k in PHENO_METRICS for s in ("hls", "pc")] + [f"diff_{k}" for k in PHENO_METRICS]
+    return m[cols]
+
+#mean bias, MAE, and RMSE (days) for SOS, POS, EOS across years
+def agreement_stats(comparison: pd.DataFrame) -> pd.DataFrame:
+    rows = []
+    for k in PHENO_METRICS:
+        d = comparison[f"diff_{k}"].dropna()
+        rows.append({
+            "metric": k.upper(),
+            "n_years": len(d),
+            "bias": d.mean(),
+            "mae": d.abs().mean(),
+            "rmse": float(np.sqrt((d**2).mean())) if len(d) else np.nan,
+        })
+    return pd.DataFrame(rows)
+
+#SMAP moisture metrics versus phenology
+
+def _window_mean(daily: pd.DataFrame, year: int, window: list[str], col: str) -> float:
+    start, end = (pd.Timestamp(f"{year}-{d}") for d in window)
+    sel = daily[(daily["date"] >= start) & (daily["date"] <= end) & daily["snow_free"]]
+    return sel[col].mean()
+
+#per-year landscape moisture metrics from snow-free SMAP record:
+#snow-off DOY, early-season and June-August mean surface / root-zone moisture
+def smap_season_metrics(daily: pd.DataFrame, cfg: dict) -> pd.DataFrame:
+    s = cfg["smap"]
+    rows = []
+    for year, g in daily.groupby("year"):
+        snow_free = g.loc[g["snow_free"], "doy"]
+        row = {"year": year, "snow_off_doy": snow_free.min() if len(snow_free) else np.nan}
+        for layer in ("sm_surface", "sm_rootzone"):
+            row[f"{layer}_early"] = _window_mean(daily, year, s["early_window"], layer)
+            row[f"{layer}_summer"] = _window_mean(daily, year, s["summer_window"], layer)
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+#spearman correlations between SMAP metrics and SOS / EOS / season length
+#with n = 5 years these are descriptive only; n is reported with each value
+def moisture_phenology_correlations(moisture: pd.DataFrame, pheno: pd.DataFrame) -> pd.DataFrame:
+    m = moisture.merge(pheno, on="year")
+    targets = ["sos", "eos", "season_length"]
+    predictors = [c for c in moisture.columns if c != "year"]
+    rows = []
+    for p in predictors:
+        for t in targets:
+            pair = m[[p, t]].dropna()
+            rows.append({
+                "moisture_metric": p,
+                "phenology_metric": t,
+                "n": len(pair),
+                "spearman_r": pair[p].corr(pair[t], method="spearman") if len(pair) > 2 else np.nan,
+            })
+    return pd.DataFrame(rows)
 
 
