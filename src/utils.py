@@ -253,7 +253,11 @@ def load_phenocam_gcc(cfg: dict, root: str | Path = ".", refresh: bool = False) 
     df = pd.read_csv(cache, comment="#", parse_dates=["date"])
     keep = [c for c in ("date", "year", "doy", "image_count", "gcc_90", "smooth_gcc_90") if c in df]
     df = df[keep]
-    return df[df["year"].isin(years(cfg))].reset_index(drop=True)
+    df = df[df["year"].isin(years(cfg))]
+    #restrict to the same seasonal window as the HLS search
+    month_day = df["date"].dt.strftime("%m-%d")
+    in_season = (month_day >= cfg["period"]["season_start"]) & (month_day <= cfg["period"]["season_end"])
+    return df[in_season].reset_index(drop=True)
 
 #SMAP L4 SEARCH, POINT EXTRACTION, DAILY AGGREGATION
 
