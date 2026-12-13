@@ -29,7 +29,7 @@ Always import from src/utils.py:
         cfg = load_config("../config/BARR.yaml")
 
 - PhenoCam: load_phenocam_gcc(cfg)
-- HLS: load_hls_cache(cfg, root="..") -> hls_daily(raw, cfg["hls"]["min_valid_fraction"])
+- HLS: load_hls_cache(cfg, root="..") -> drop_excluded_scenes(raw, cfg) -> hls_daily(..., cfg["hls"]["min_valid_fraction"])
 - Phenology: phenology_table(df, value_col, cfg, source) and smoothed_curves(df, value_col, cfg, source)
     - PhenoCam column: gcc_90; HLS column: gcc
 - Validation: compare_phenology(hls_pheno, pc_pheno) -> agreement_stats(comparison)
