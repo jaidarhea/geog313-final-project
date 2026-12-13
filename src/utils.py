@@ -280,6 +280,11 @@ def hls_gcc_timeseries_stream(cfg: dict, granules: list, root: str | Path = ".",
     df.to_csv(get_paths(cfg, root)["output"] / f"hls_gcc_aoi{size}.csv", index=False)
     return df
 
+#load the streamed HLS results saved by hls_gcc_timeseries_stream
+def load_hls_cache(cfg: dict, root: str | Path = ".", aoi_size: int | None = None) -> pd.DataFrame:
+    size = aoi_size or cfg["hls"]["aoi_size_pixels"]
+    return pd.read_csv(get_paths(cfg, root)["output"] / f"hls_gcc_aoi{size}.csv", parse_dates=["date"])
+
 #PHENOCAM 1-DAY GCC SUMMARY
 
 #download once and read PhenoCam 1-day ROI summary restricted to the study years
@@ -374,6 +379,12 @@ def extract_smap_point(cfg: dict, granules: list, root: str | Path = ".", batch_
         print(f"  extracted {min(start + batch_size, len(todo))}/{len(todo)}")
 
     df = pd.read_csv(cache, parse_dates=["time"])
+    df[list(smap_vars)] = df[list(smap_vars)].where(df[list(smap_vars)] != smap_fill)
+    return df.sort_values("time").reset_index(drop=True)
+
+#load the cached SMAP extraction CSV, converting fill values (-9999) to NaN
+def load_smap_cache(cfg: dict, root: str | Path = ".") -> pd.DataFrame:
+    df = pd.read_csv(get_paths(cfg, root)["smap_raw"] / "smap_l4_3hourly.csv", parse_dates=["time"])
     df[list(smap_vars)] = df[list(smap_vars)].where(df[list(smap_vars)] != smap_fill)
     return df.sort_values("time").reset_index(drop=True)
 
