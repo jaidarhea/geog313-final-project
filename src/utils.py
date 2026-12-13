@@ -219,6 +219,16 @@ def hls_gcc_timeseries(cfg: dict, root: str | Path = ".", aoi_size: int | None =
     df["aoi_size"] = size
     return df
 
+#drop individual HLS scenes listed in cfg["hls"]["exclude_scenes"] (e.g. contamination missed by Fmask)
+#each entry is "<sensor> <YYYY-MM-DD>", e.g. "L30 2022-07-02"; with no list, nothing is dropped
+def drop_excluded_scenes(df: pd.DataFrame, cfg: dict) -> pd.DataFrame:
+    excl = cfg["hls"].get("exclude_scenes", []) or []
+    keys = df["sensor"] + " " + pd.to_datetime(df["date"]).dt.strftime("%Y-%m-%d")
+    dropped = df[keys.isin(excl)]
+    if len(dropped):
+        print(f"Excluded {len(dropped)} HLS scenes listed in config: {', '.join(keys[keys.isin(excl)])}")
+    return df[~keys.isin(excl)].reset_index(drop=True)
+
 #drop poorly observed granules then combine same-day observations (overlapping tiles, or L30 + S30 on same day) with valid pixel-weighted mean
 def hls_daily(df: pd.DataFrame, min_valid_fraction: float) -> pd.DataFrame:
     good = df[df["valid_fraction"] >= min_valid_fraction].copy()
