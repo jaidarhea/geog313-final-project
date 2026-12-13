@@ -35,3 +35,12 @@ Always import from src/utils.py:
 - Validation: compare_phenology(hls_pheno, pc_pheno) -> agreement_stats(comparison)
 - SMAP: smap_daily(smap_raw, cfg["smap"]["snow_mass_threshold"]) -> smap_season_metrics(daily, cfg) -> moisture_phenology_correlations(moisture, pheno)
 
+# Rules
+1. Use functions from src/utils.py.
+2. If a new function is needed, add it to src/utils.py with a comment explaining what it does, and tell the user what was added.
+3. Read every setting from the config file. Never hard-code lat/lon, years, thresholds, or site names.
+4. Do not change the phenology method, threshold, smoothing settings, or Fmask bits without asking.
+5. Do not download data or run SMAP extraction sin the notebook, load cached files from data/.
+6. Do not add dependencies to pixi.toml without asking.
+7. Add a short markdown cell before each figure explaining what it shows.
+8. With n = 5 years, describe correlations as exploratory and do not report p-values as findings.
