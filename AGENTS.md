@@ -29,11 +29,11 @@ Always import from src/utils.py:
         cfg = load_config("../config/BARR.yaml")
 
 - PhenoCam: load_phenocam_gcc(cfg)
-- HLS: hls_gcc_timeseries(cfg, aoi_size=...) -> hls_daily(raw, cfg["hls"]["min_valid_fraction"])
+- HLS: load_hls_cache(cfg, root="..") -> hls_daily(raw, cfg["hls"]["min_valid_fraction"])
 - Phenology: phenology_table(df, value_col, cfg, source) and smoothed_curves(df, value_col, cfg, source)
     - PhenoCam column: gcc_90; HLS column: gcc
 - Validation: compare_phenology(hls_pheno, pc_pheno) -> agreement_stats(comparison)
-- SMAP: smap_daily(smap_raw, cfg["smap"]["snow_mass_threshold"]) -> smap_season_metrics(daily, cfg) -> moisture_phenology_correlations(moisture, pheno)
+- SMAP: load_smap_cache(cfg, root="..") -> smap_daily(...) -> ...
 
 # Rules
 1. Use functions from src/utils.py.
@@ -44,3 +44,4 @@ Always import from src/utils.py:
 6. Do not add dependencies to pixi.toml without asking.
 7. Add a short markdown cell before each figure explaining what it shows.
 8. With n = 5 years, describe correlations as exploratory and do not report p-values as findings.
+9. The notebook is in notebooks/, so always pass root=".." to functions that take a root argument.
