@@ -1,0 +1,4 @@
+metric,n_years,bias,mae,rmse
+SOS,5,-2.2,3.5,4.1
+POS,4,4.5,4.5,6.7
+EOS,3,9.7,9.7,10.3
