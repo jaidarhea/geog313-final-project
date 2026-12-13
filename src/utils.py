@@ -353,19 +353,24 @@ def extract_smap_point(cfg: dict, granules: list, root: str | Path = ".", batch_
         rows = []
         for g, fobj in zip(batch, earthaccess.open(batch)):
             name = g["umm"]["GranuleUR"]
-            with h5py.File(fobj, "r") as h5:
-                if idx is None:
-                    idx = smap_cell_index(h5, lat, lon)
-                    print(
-                        f"SMAP cell row={idx[0]}, col={idx[1]}, center "
-                        f"({h5['cell_lat'][idx]:.3f}, {h5['cell_lon'][idx]:.3f})"
-                    )
-                geo = h5["Geophysical_Data"]
-                row = {"granule": name, "time": pd.to_datetime(smap_time_re.search(name)[1])}
-                for var in smap_vars:
-                    row[var] = float(geo[var][idx]) if var in geo else np.nan
+            try:
+                with h5py.File(fobj, "r") as h5:
+                    if idx is None:
+                        idx = smap_cell_index(h5, lat, lon)
+                        print(
+                            f"SMAP cell row={idx[0]}, col={idx[1]}, center "
+                            f"({h5['cell_lat'][idx]:.3f}, {h5['cell_lon'][idx]:.3f})"
+                        )
+                    geo = h5["Geophysical_Data"]
+                    row = {"granule": name, "time": pd.to_datetime(smap_time_re.search(name)[1])}
+                    for var in smap_vars:
+                        row[var] = float(geo[var][idx]) if var in geo else np.nan
+            except OSError as e:
+                print(f"  skipped {name}: {e}")
+                continue
             rows.append(row)
-        pd.DataFrame(rows).to_csv(cache, mode="a", header=not cache.exists(), index=False)
+        if rows:
+            pd.DataFrame(rows).to_csv(cache, mode="a", header=not cache.exists(), index=False)
         print(f"  extracted {min(start + batch_size, len(todo))}/{len(todo)}")
 
     df = pd.read_csv(cache, parse_dates=["time"])
