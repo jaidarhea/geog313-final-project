@@ -235,6 +235,51 @@ def hls_daily(df: pd.DataFrame, min_valid_fraction: float) -> pd.DataFrame:
     daily["doy"] = daily["date"].dt.dayofyear
     return daily
 
+#GDAL settings for reading HLS files directly from NASA servers (uses your ~/.netrc login)
+gdal_env = dict(
+    GDAL_HTTP_COOKIEFILE=str(Path.home() / "cookies.txt"),
+    GDAL_HTTP_COOKIEJAR=str(Path.home() / "cookies.txt"),
+    GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR",
+    CPL_VSIL_CURL_ALLOWED_EXTENSIONS="TIF",
+    GDAL_HTTP_MAX_RETRY="10",
+    GDAL_HTTP_RETRY_DELAY="0.5",
+)
+
+#same as hls_gcc_timeseries, but streams only the AOI window from each file instead of downloading full tiles
+#saves the result to outputs/<site>/hls_gcc_aoi<size>.csv so the notebook can load it without re-reading
+def hls_gcc_timeseries_stream(cfg: dict, granules: list, root: str | Path = ".", aoi_size: int | None = None) -> pd.DataFrame:
+    import rasterio
+
+    size = aoi_size or cfg["hls"]["aoi_size_pixels"]
+    records = []
+    for u in hls_band_urls(granules):
+        m = hls_name_re.search(u.rsplit("/", 1)[-1])
+        records.append({**m.groupdict(), "path": u})
+    files = pd.DataFrame(records).pivot_table(
+        index=["sensor", "tile", "datetime"], columns="band", values="path", aggfunc="first"
+    ).reset_index().dropna(subset=list(hls_bands))
+    files["date"] = pd.to_datetime(files["datetime"].str[:7], format="%Y%j")
+
+    rows = []
+    with rasterio.Env(**gdal_env):
+        for n, (_, f) in enumerate(files.iterrows(), start=1):
+            try:
+                stats = hls_aoi_stats({b: f[b] for b in hls_bands}, cfg, aoi_size=size)
+            except rasterio.errors.RasterioIOError as e:
+                print(f"  skipped {f['sensor']} {f['datetime']}: {e}")
+                continue
+            if stats is not None:
+                rows.append({"date": f["date"], "sensor": f["sensor"], "tile": f["tile"], **stats})
+            if n % 25 == 0:
+                print(f"  {n}/{len(files)} granules")
+
+    df = pd.DataFrame(rows)
+    df["year"] = df["date"].dt.year
+    df["doy"] = df["date"].dt.dayofyear
+    df["aoi_size"] = size
+    df.to_csv(get_paths(cfg, root)["output"] / f"hls_gcc_aoi{size}.csv", index=False)
+    return df
+
 #PHENOCAM 1-DAY GCC SUMMARY
 
 #download once and read PhenoCam 1-day ROI summary restricted to the study years
