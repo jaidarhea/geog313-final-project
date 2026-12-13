@@ -21,3 +21,17 @@ Used for GCC time series over the AOI; Fmask for clouds, shadow, snow/ice, and w
 Used for daily gcc_90, the validation reference. Access through load_phenocam_gcc
 3. SMAP L4 (SPL4SMGP), 9km, 3-hourly
 Used for surface and root-zone soil moisture, snow mass. Access through search_smap, extract_smap_point (earthaccess)
+
+# Functions To Use
+Always import from src/utils.py:
+        import sys; sys.path.insert(0, "../src")
+        from utils import *
+        cfg = load_config("../config/BARR.yaml")
+
+- PhenoCam: load_phenocam_gcc(cfg)
+- HLS: hls_gcc_timeseries(cfg, aoi_size=...) -> hls_daily(raw, cfg["hls"]["min_valid_fraction"])
+- Phenology: phenology_table(df, value_col, cfg, source) and smoothed_curves(df, value_col, cfg, source)
+    - PhenoCam column: gcc_90; HLS column: gcc
+- Validation: compare_phenology(hls_pheno, pc_pheno) -> agreement_stats(comparison)
+- SMAP: smap_daily(smap_raw, cfg["smap"]["snow_mass_threshold"]) -> smap_season_metrics(daily, cfg) -> moisture_phenology_correlations(moisture, pheno)
+
