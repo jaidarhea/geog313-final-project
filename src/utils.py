@@ -213,11 +213,11 @@ def hls_gcc_timeseries(cfg: dict, root: str | Path = ".", aoi_size: int | None =
             continue
         rows.append({"date": f["date"], "sensor": f["sensor"], "tile": f["tile"], **stats})
 
-        df = pd.DataFrame(rows)
-        df["year"] = df["date"].dt.year
-        df["doy"] = df["date"].dt.dayofyear
-        df["aoi_size"] = size
-        return df
+    df = pd.DataFrame(rows)
+    df["year"] = df["date"].dt.year
+    df["doy"] = df["date"].dt.dayofyear
+    df["aoi_size"] = size
+    return df
 
 #drop poorly observed granules then combine same-day observations (overlapping tiles, or L30 + S30 on same day) with valid pixel-weighted mean
 def hls_daily(df: pd.DataFrame, min_valid_fraction: float) -> pd.DataFrame:
@@ -288,6 +288,10 @@ def smap_cell_index(h5, lat: float, lon: float) -> tuple[int, int]:
 #stream each SMAP L4 file and read only the AOI's 9km cell (no full downloads; each file is ~140MB)
 #results are appended to a cache CSV after every batch, so an interrupted run resumes where it stopped
 def extract_smap_point(cfg: dict, granules: list, root: str | Path = ".", batch_size: int = 50) -> pd.DataFrame:
+
+    import earthaccess
+    import h5py
+
     cache = get_paths(cfg, root)["smap_raw"] / "smap_l4_3hourly.csv"
     done = set(pd.read_csv(cache)["granule"]) if cache.exists() else set()
     todo = [g for g in granules if g["umm"]["GranuleUR"] not in done]
@@ -321,7 +325,7 @@ def extract_smap_point(cfg: dict, granules: list, root: str | Path = ".", batch_
 
 #aggregate 3-hourly SMAP to daily means and flag snow-free days
 def smap_daily(df: pd.DataFrame, snow_mass_threshold: float) -> pd.DataFrame:
-    daily = df.set_index("time")[list(SMAP_VARS)].resample("D").mean().dropna(how="all").reset_index()
+    daily = df.set_index("time")[list(smap_vars)].resample("D").mean().dropna(how="all").reset_index()
     daily = daily.rename(columns={"time": "date"})
     daily["year"] = daily["date"].dt.year
     daily["doy"] = daily["date"].dt.dayofyear
@@ -440,7 +444,7 @@ def threshold_dates(grid: np.ndarray, smooth: np.ndarray, threshold: float = 0.5
 #SOS, POS, EOS (day of year) for one season of GCC
 #smooth_kwargs go to smooth_season(): method, smooth_window, polyorder, min_obs
 #returns peak_gcc, amplitude, and n_obs so weak or poorly sampled seasons can be flagged
- def extract_phenology_dates(doy, values, threshold: float = 0.5, spring_base: float | None = None, **smooth_kwargs) -> dict:
+def extract_phenology_dates(doy, values, threshold: float = 0.5, spring_base: float | None = None, **smooth_kwargs) -> dict:
     grid, smooth = smooth_season(doy, values, **smooth_kwargs)
     dates = threshold_dates(grid, smooth, threshold, spring_base)
     dates["first_doy"] = float(grid[0]) if len(grid) else np.nan
@@ -449,7 +453,7 @@ def threshold_dates(grid: np.ndarray, smooth: np.ndarray, threshold: float = 0.5
     return dates
 
  #median across years of each season's smoothed minimum before the peak
- def pooled_spring_baseline(df: pd.DataFrame, value_col: str, **smooth_kwargs) -> float:
+def pooled_spring_baseline(df: pd.DataFrame, value_col: str, **smooth_kwargs) -> float:
     mins = []
     for _, g in df.groupby("year"):
         grid, smooth = smooth_season(g["doy"].to_numpy(), g[value_col].to_numpy(), **smooth_kwargs)
@@ -501,15 +505,15 @@ def smoothed_curves(df: pd.DataFrame, value_col: str, cfg: dict, source: str) ->
 #diff_* = HLS - PhenoCam (days)
 def compare_phenology(hls: pd.DataFrame, phenocam: pd.DataFrame) -> pd.DataFrame:
     m = hls.merge(phenocam, on="year", suffixes=("_hls", "_pc"))
-    for k in PHENO_METRICS:
+    for k in pheno_metrics:
         m[f"diff_{k}"] = m[f"{k}_hls"] - m[f"{k}_pc"]
-    cols = ["year"] + [f"{k}_{s}" for k in PHENO_METRICS for s in ("hls", "pc")] + [f"diff_{k}" for k in PHENO_METRICS]
+    cols = ["year"] + [f"{k}_{s}" for k in pheno_metrics for s in ("hls", "pc")] + [f"diff_{k}" for k in pheno_metrics]
     return m[cols]
 
 #mean bias, MAE, and RMSE (days) for SOS, POS, EOS across years
 def agreement_stats(comparison: pd.DataFrame) -> pd.DataFrame:
     rows = []
-    for k in PHENO_METRICS:
+    for k in pheno_metrics:
         d = comparison[f"diff_{k}"].dropna()
         rows.append({
             "metric": k.upper(),
