@@ -475,17 +475,24 @@ def _crossing(x0, x1, y0, y1, level) -> float:
 
 #apply amplitude threshold to smoothed daily curve
 #returns SOS, POS, EOS and diagnostics
-#spring_base: fixed spring baseline; None = this season's own minimum
-def threshold_dates(grid: np.ndarray, smooth: np.ndarray, threshold: float = 0.5, spring_base: float | None = None) -> dict:
+#spring_base / fall_base: fixed baselines pooled across years; None = this season's own minimum
+#a marker is NaN when it was not observed:
+    #POS is NaN if the peak is the first or last day of the series (curve still rising or already falling)
+    #SOS is NaN if the curve never drops below the spring threshold before the peak
+    #EOS is NaN if the curve never drops below the fall threshold after the peak
+def threshold_dates(grid: np.ndarray, smooth: np.ndarray, threshold: float = 0.5,
+                    spring_base: float | None = None, fall_base: float | None = None) -> dict:
     out = {"sos": np.nan, "pos": np.nan, "eos": np.nan, "peak_gcc": np.nan, "amplitude": np.nan}
     if len(smooth) == 0 or not np.isfinite(smooth).any():
         return out
 
     ipk = int(np.nanargmax(smooth))
     peak = smooth[ipk]
-    out["pos"], out["peak_gcc"] = float(grid[ipk]), float(peak)
+    out["peak_gcc"] = float(peak)
+    if 0 < ipk < len(smooth) - 1:
+        out["pos"] = float(grid[ipk])
 
-    # Rising limb: last day below the spring threshold before the peak.
+    #rising limb: last day below the spring threshold before the peak
     spring = smooth[: ipk + 1]
     base_s = np.nanmin(spring) if spring_base is None else min(spring_base, np.nanmin(spring))
     level_s = base_s + threshold * (peak - base_s)
@@ -494,9 +501,9 @@ def threshold_dates(grid: np.ndarray, smooth: np.ndarray, threshold: float = 0.5
         i = below[-1]
         out["sos"] = _crossing(grid[i], grid[i + 1], smooth[i], smooth[i + 1], level_s)
 
-    # Falling limb: first day below the fall threshold after the peak.
+    #falling limb: first day below the fall threshold after the peak
     fall = smooth[ipk:]
-    base_f = np.nanmin(fall)
+    base_f = np.nanmin(fall) if fall_base is None else min(fall_base, np.nanmin(fall))
     level_f = base_f + threshold * (peak - base_f)
     below = np.where(fall < level_f)[0]
     if len(below):
@@ -508,39 +515,50 @@ def threshold_dates(grid: np.ndarray, smooth: np.ndarray, threshold: float = 0.5
 
 #SOS, POS, EOS (day of year) for one season of GCC
 #smooth_kwargs go to smooth_season(): method, smooth_window, polyorder, min_obs
-#returns peak_gcc, amplitude, and n_obs so weak or poorly sampled seasons can be flagged
-def extract_phenology_dates(doy, values, threshold: float = 0.5, spring_base: float | None = None, **smooth_kwargs) -> dict:
+#returns peak_gcc, amplitude, first/last observed day, and n_obs so weak or poorly sampled seasons can be flagged
+def extract_phenology_dates(doy, values, threshold: float = 0.5, spring_base: float | None = None,
+                            fall_base: float | None = None, **smooth_kwargs) -> dict:
     grid, smooth = smooth_season(doy, values, **smooth_kwargs)
-    dates = threshold_dates(grid, smooth, threshold, spring_base)
+    dates = threshold_dates(grid, smooth, threshold, spring_base, fall_base)
     dates["first_doy"] = float(grid[0]) if len(grid) else np.nan
     dates["last_doy"] = float(grid[-1]) if len(grid) else np.nan
     dates["n_obs"] = int(np.isfinite(np.asarray(values, dtype=float)).sum())
     return dates
 
- #median across years of each season's smoothed minimum before the peak
-def pooled_spring_baseline(df: pd.DataFrame, value_col: str, **smooth_kwargs) -> float:
-    mins = []
+#median across years of each season's smoothed minimum before the peak (spring) and after it (fall)
+#a year only contributes a fall minimum if its peak is not the last day (otherwise the decline was not observed)
+def pooled_baselines(df: pd.DataFrame, value_col: str, **smooth_kwargs) -> tuple[float, float]:
+    spring_mins, fall_mins = [], []
     for _, g in df.groupby("year"):
         grid, smooth = smooth_season(g["doy"].to_numpy(), g[value_col].to_numpy(), **smooth_kwargs)
-        if len(smooth) and np.isfinite(smooth).any():
-            mins.append(np.nanmin(smooth[: int(np.nanargmax(smooth)) + 1]))
-    return float(np.median(mins)) if mins else np.nan
+        if len(smooth) == 0 or not np.isfinite(smooth).any():
+            continue
+        ipk = int(np.nanargmax(smooth))
+        spring_mins.append(np.nanmin(smooth[: ipk + 1]))
+        if ipk < len(smooth) - 1:
+            fall_mins.append(np.nanmin(smooth[ipk:]))
+    spring = float(np.median(spring_mins)) if spring_mins else np.nan
+    fall = float(np.median(fall_mins)) if fall_mins else np.nan
+    return spring, fall
 
 def _pheno_settings(cfg: dict) -> tuple[float, dict]:
     p = cfg["phenology"]
     return p["threshold"], {k: p.get(k, v) for k, v in PHENO_DEFAULTS.items()}
 
 #apply extract_phenology_dates() to each year, returns one row per year
+#phenology.spring_baseline = "pooled" pools both the spring and fall baselines across years
 def phenology_table(df: pd.DataFrame, value_col: str, cfg: dict, source: str) -> pd.DataFrame:
     threshold, kwargs = _pheno_settings(cfg)
     mode = cfg["phenology"].get("spring_baseline", "pooled")
     if mode not in SPRING_BASELINES:
         raise ValueError(f"phenology.spring_baseline must be one of {SPRING_BASELINES}")
-    base = pooled_spring_baseline(df, value_col, **kwargs) if mode == "pooled" else None
-    base = None if base is not None and np.isnan(base) else base
+    spring_base, fall_base = pooled_baselines(df, value_col, **kwargs) if mode == "pooled" else (None, None)
+    spring_base = None if spring_base is not None and np.isnan(spring_base) else spring_base
+    fall_base = None if fall_base is not None and np.isnan(fall_base) else fall_base
     rows = []
     for year, g in df.groupby("year"):
-        dates = extract_phenology_dates(g["doy"].to_numpy(), g[value_col].to_numpy(), threshold, base, **kwargs)
+        dates = extract_phenology_dates(g["doy"].to_numpy(), g[value_col].to_numpy(), threshold,
+                                        spring_base, fall_base, **kwargs)
         rows.append({"year": year, "source": source, **dates})
     out = pd.DataFrame(rows)
     out["season_length"] = out["eos"] - out["sos"]
