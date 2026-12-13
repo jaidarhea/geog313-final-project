@@ -9,3 +9,4 @@ figures/
 .ipynb_checkpoints/
 .netrc
 *.env
+__pycache__/
