@@ -14,3 +14,10 @@ The goal of this project is to create a reproducible workflow that compares sate
 - outputs/BARR/: processed tables and figures
 - pixi.toml and pixi.lock: environment, run everything with pixi run
 
+# Data Sources
+1. HLS v2.0 (HLSL30 + HLSS30), 30m
+Used for GCC time series over the AOI; Fmask for clouds, shadow, snow/ice, and water. Access through search_hls, download_hls (earthaccess)
+2. PhenoCAM NEON.D18.BARR.DP1.00033, ROI TN_1000
+Used for daily gcc_90, the validation reference. Access through load_phenocam_gcc
+3. SMAP L4 (SPL4SMGP), 9km, 3-hourly
+Used for surface and root-zone soil moisture, snow mass. Access through search_smap, extract_smap_point (earthaccess)
