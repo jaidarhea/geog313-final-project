@@ -6,5 +6,11 @@ The goal of this project is to create a reproducible workflow that compares sate
 2. Does SMAP-derived soil moisture relate to the timing and length of the growing season?
 3. Can the workflow be rerun at another PhenoCam site by changing only a config file?
 
-
+# Repository Layout
+- config/BARR.yaml: all site settings, inclduing location, years, thresholds, and paths
+- src/utils.py: all data access and processing functions
+- notebooks/: analysis and visualization only
+- data/: raw downloads
+- outputs/BARR/: processed tables and figures
+- pixi.toml and pixi.lock: environment, run everything with pixi run
 
