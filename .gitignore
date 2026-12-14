@@ -3,10 +3,10 @@
 !.pixi/config.toml
 data/
 output/
-figures/
 ._*
 .DS_Store
 .ipynb_checkpoints/
 .netrc
 *.env
 __pycache__/
+.vscode/
