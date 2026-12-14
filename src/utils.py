@@ -513,7 +513,8 @@ def _crossing(x0, x1, y0, y1, level) -> float:
     #SOS is NaN if the curve never drops below the spring threshold before the peak
     #EOS is NaN if the curve never drops below the fall threshold after the peak
 def threshold_dates(grid: np.ndarray, smooth: np.ndarray, threshold: float = 0.5,
-                    spring_base: float | None = None, fall_base: float | None = None) -> dict:
+                    spring_base: float | None = None, fall_base: float | None = None,
+                    edge_days: int = 0) -> dict:
     out = {"sos": np.nan, "pos": np.nan, "eos": np.nan, "peak_gcc": np.nan, "amplitude": np.nan}
     if len(smooth) == 0 or not np.isfinite(smooth).any():
         return out
