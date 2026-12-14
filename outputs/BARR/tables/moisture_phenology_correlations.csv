@@ -1,0 +1,13 @@
+moisture_metric,phenology_metric,n,spearman_r
+sm_surface_early,sos,5,-0.8999999999999998
+sm_surface_early,eos,5,-0.49999999999999994
+sm_surface_early,season_length,5,0.09999999999999999
+sm_surface_summer,sos,5,0.09999999999999999
+sm_surface_summer,eos,5,0.09999999999999999
+sm_surface_summer,season_length,5,0.0
+sm_rootzone_early,sos,5,-0.8999999999999998
+sm_rootzone_early,eos,5,-0.49999999999999994
+sm_rootzone_early,season_length,5,0.09999999999999999
+sm_rootzone_summer,sos,5,0.09999999999999999
+sm_rootzone_summer,eos,5,0.09999999999999999
+sm_rootzone_summer,season_length,5,0.0
