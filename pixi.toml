@@ -7,6 +7,7 @@ version = "0.1.0"
 
 [tasks]
 get-data = "python scripts/get_data.py"
+test = "pytest tests -v"
 
 [dependencies]
 python = ">=3.15.2,<3.16"
