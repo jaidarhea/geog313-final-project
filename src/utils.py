@@ -522,7 +522,10 @@ def threshold_dates(grid: np.ndarray, smooth: np.ndarray, threshold: float = 0.5
     ipk = int(np.nanargmax(smooth))
     peak = smooth[ipk]
     out["peak_gcc"] = float(peak)
-    if 0 < ipk < len(smooth) - 1:
+    #a peak at, or within edge_days of, either end of the series was not observed
+    peak_at_start = ipk == 0 or grid[ipk] - grid[0] <= edge_days
+    peak_at_end = ipk == len(smooth) - 1 or grid[-1] - grid[ipk] <= edge_days
+    if not (peak_at_start or peak_at_end):
         out["pos"] = float(grid[ipk])
 
     #rising limb: last day below the spring threshold before the peak
