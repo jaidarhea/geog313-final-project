@@ -1,6 +1,7 @@
 # A Reproducible Workflow for Linking Satellite-derived Vegetation Phenology and Soil Moisture with PhenoCam Validation
 
 Final Project for GEOG313: Advanced Python for Geospatial Analytics at Clark University
+
 Author: Jaida Rhea
 
 ## Project Summary
@@ -14,22 +15,22 @@ Data is downloaded using the code provided, not stored in this repository.
 3. PhenoCam 1-day summaries (gcc_90); PhenoCam Network, validation
 
 ## Requirements
-- [pixi] (installs the exact environment from 'pixi.lock')
-- A free [NASA Earthdata account] (https://urs.earthdata.nasa.gov) for HLS and SMAP downloads
+- pixi: installs the exact environment from 'pixi.lock'
+- A free NASA Earthdata account: (https://urs.earthdata.nasa.gov) for HLS and SMAP downloads
 
 ## Steps for Reproducibility
-Setup:
-'''bash
-git clone git@github.com:jaidarhea/geog313-final-project.git
-cd geog313-final-project
-pixi install
-'''
+Setup (bash):
+    
+    git clone git@github.com:jaidarhea/geog313-final-project.git
+    cd geog313-final-project
+    pixi install
+
 The first download will ask for your Earthdata username and password and saves them to '~/.netrc' (outside this repository)
 
-Running the workflow:
-'''bash
-pixi run jupyter lab
-'''
+Running the workflow (bash)
+    
+    pixi run jupyter lab
+
 Outputs are written to 'data/' and 'output/'
 
 Running for a different site:
@@ -38,15 +39,13 @@ Running for a different site:
 3. Set config file at top of each notebook and rerun
 
 ## Repository Structure
-'''
-config/     site settings
-src/        reusable functions
-notebooks/  workflow notebooks for analysis and visualization
-data/       downloaded data
-output/     results and figures
-pixi.toml/  environment definition
-pixi.lock/  exact package versions
-'''
+    config/     site settings
+    src/        reusable functions
+    notebooks/  workflow notebooks for analysis and visualization
+    data/       downloaded data
+    output/     results and figures
+    pixi.toml/  environment definition
+    pixi.lock/  exact package versions
 
 ## Important Notes / Disclaimers
 - Clear HLS views are limited in August in Utqiaġvik because of clouds so EOS dates from HLS are less certain than SOS dates.
@@ -56,7 +55,7 @@ pixi.lock/  exact package versions
 - Parts of the code in this project were created using agentic AI (GitHub CoPilot) based on a human-written AGENTS.md file following assignment / course instructions.
 
 ## License
-[MIT License; see 'LICENSE']
+MIT License; see 'LICENSE'
 
 ## Acknowledgements 
 HLS and SMAP data courtesy of NASA. PhenoCam data from the PhenoCam Network. The PhenoCam at Utqiaġvik is located at a National Ecological Observatory Network (NEON) site, sponsored by the U.S. National Science Foundation and operated by Battelle.
