@@ -38,6 +38,10 @@ Running for a different site:
 2. Edit site name, PhenoCam ROI, coordinates, area of interest, timeframe (years), and HLS tile
 3. Set config file at top of each notebook and rerun
 
+Running tests (bash)
+
+    pixi run test
+
 ## Repository Structure
     config/     site settings
     src/        reusable functions
