@@ -222,7 +222,7 @@ def hls_gcc_timeseries(cfg: dict, root: str | Path = ".", aoi_size: int | None =
 #drop individual HLS scenes listed in cfg["hls"]["exclude_scenes"] (e.g. contamination missed by Fmask)
 #each entry is "<sensor> <YYYY-MM-DD>", e.g. "L30 2022-07-02"; with no list, nothing is dropped
 def drop_excluded_scenes(df: pd.DataFrame, cfg: dict) -> pd.DataFrame:
-    excl = cfg["hls"].get("exclude_scenes", []) or []
+    excl = cfg.get("qc", {}).get("exclude_hls_scenes", []) or []
     keys = df["sensor"] + " " + pd.to_datetime(df["date"]).dt.strftime("%Y-%m-%d")
     dropped = df[keys.isin(excl)]
     if len(dropped):
@@ -348,6 +348,28 @@ def smap_cell_index(h5, lat: float, lon: float) -> tuple[int, int]:
     lats = h5["cell_lat"][:, 0]
     lons = h5["cell_lon"][0, :]
     return int(np.abs(lats - lat).argmin()), int(np.abs(lons - lon).argmin())
+
+#SMAP L4 3-hourly files are time-stamped 01:30, 04:30, ..., 22:30 UTC
+smap_slots = ["013000", "043000", "073000", "103000", "133000", "163000", "193000", "223000"]
+
+#UTC time slot nearest local solar noon at this longitude (solar noon in UTC is about 12 - lon/15 hours)
+def smap_solar_noon_slot(lon: float) -> str:
+    noon = (12 - lon / 15) % 24
+    slot_hours = [1.5 + 3 * i for i in range(8)]
+    dist = [min(abs(h - noon), 24 - abs(h - noon)) for h in slot_hours]
+    return smap_slots[int(np.argmin(dist))]
+
+#keep only SMAP granules in cfg["smap"]["months"]; with snapshot = solar_noon, keep one file per day
+def subset_smap_granules(granules: list, cfg: dict) -> list:
+    months = {f"{m:02d}" for m in cfg["smap"].get("months", range(1, 13))}
+    slot = smap_solar_noon_slot(cfg["site"]["lon"]) if cfg["smap"].get("snapshot", "all") == "solar_noon" else None
+    keep = []
+    for g in granules:
+        t = smap_time_re.search(g["umm"]["GranuleUR"])[1]   #YYYYMMDDTHHMMSS
+        if t[4:6] in months and (slot is None or t.endswith(slot)):
+            keep.append(g)
+    print(f"Kept {len(keep)} of {len(granules)} SMAP granules (months {sorted(months)}, slot {slot or 'all'})")
+    return keep
 
 #stream each SMAP L4 file and read only the AOI's 9km cell (no full downloads; each file is ~140MB)
 #results are appended to a cache CSV after every batch, so an interrupted run resumes where it stopped
