@@ -1,0 +1,6 @@
+Data log for site BARR_shifted
+run: 2026-12-14 17:57 UTC
+config: config/BARR_shifted.yaml
+years: 2021-2025
+PhenoCam NEON.D18.BARR.DP1.00033 ROI TN_1000: 836 days with gcc_90
+HLS v2.0: 567 granules found, 567 read, saved hls_gcc_aoi3.csv
