@@ -555,7 +555,9 @@ def threshold_dates(grid: np.ndarray, smooth: np.ndarray, threshold: float = 0.5
 def extract_phenology_dates(doy, values, threshold: float = 0.5, spring_base: float | None = None,
                             fall_base: float | None = None, **smooth_kwargs) -> dict:
     grid, smooth = smooth_season(doy, values, **smooth_kwargs)
-    dates = threshold_dates(grid, smooth, threshold, spring_base, fall_base)
+    #Savitzky-Golay values within half a window of the series ends are one-sided fits, so a peak there is not trusted
+    edge_days = smooth_kwargs.get("smooth_window", 21) // 2 if smooth_kwargs.get("method", "savgol") == "savgol" else 0
+    dates = threshold_dates(grid, smooth, threshold, spring_base, fall_base, edge_days)
     dates["first_doy"] = float(grid[0]) if len(grid) else np.nan
     dates["last_doy"] = float(grid[-1]) if len(grid) else np.nan
     dates["n_obs"] = int(np.isfinite(np.asarray(values, dtype=float)).sum())
