@@ -6,6 +6,7 @@ platforms = ["osx-arm64", "osx-64", "linux-64", "win-64"]
 version = "0.1.0"
 
 [tasks]
+get-data = "python scripts/get_data.py"
 
 [dependencies]
 python = ">=3.15.2,<3.16"
