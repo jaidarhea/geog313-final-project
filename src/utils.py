@@ -533,7 +533,7 @@ def threshold_dates(grid: np.ndarray, smooth: np.ndarray, threshold: float = 0.5
     base_s = np.nanmin(spring) if spring_base is None else min(spring_base, np.nanmin(spring))
     level_s = base_s + threshold * (peak - base_s)
     below = np.where(spring < level_s)[0]
-    if len(below):
+    if len(below) and not peak_at_start:
         i = below[-1]
         out["sos"] = _crossing(grid[i], grid[i + 1], smooth[i], smooth[i + 1], level_s)
 
@@ -542,7 +542,7 @@ def threshold_dates(grid: np.ndarray, smooth: np.ndarray, threshold: float = 0.5
     base_f = np.nanmin(fall) if fall_base is None else min(fall_base, np.nanmin(fall))
     level_f = base_f + threshold * (peak - base_f)
     below = np.where(fall < level_f)[0]
-    if len(below):
+    if len(below) and not peak_at_end:
         j = ipk + below[0]
         out["eos"] = _crossing(grid[j - 1], grid[j], smooth[j - 1], smooth[j], level_f)
 
