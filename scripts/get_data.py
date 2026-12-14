@@ -1,9 +1,10 @@
-#get all data for one site from its config file:
+# get all data for one site from its config file:
 #  1. PhenoCam 1-day GCC summary (one CSV download)
 #  2. HLS GCC over the AOI (streamed; only the AOI window is read from each file)
 #  3. SMAP L4 soil moisture for the AOI's 9 km cell (streamed; failed files retried in later passes)
-#results are cached in data/<site>/ and outputs/<site>/; a record of the run is written to outputs/<site>/data_log.txt
-#usage: pixi run get-data --config config/site_config.yaml [--skip-hls] [--skip-smap]
+# results are cached in data/<site>/ and outputs/<site>/; a record of the run is written to outputs/<site>/data_log.txt
+
+# TO USE: pixi run get-data --config config/site_config.yaml [--skip-hls] [--skip-smap]
 
 import argparse
 import sys
