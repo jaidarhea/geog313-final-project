@@ -1,5 +1,13 @@
-# Site configuration for the HLS / PhenoCam / SMAP phenology workflow.
-# To run at another PhenoCam/NEON site, copy this file and change the values below.
+# Site Configuration
+
+# To run at another PhenoCam site:
+#  1. Copy this file (e.g. config/TOOL.yaml)
+#  2. Edit only the "EDIT FOR EACH SITE" section below
+#  3. Get the data: pixi run get-data --config config/TOOL.yaml
+#  4. In notebooks/analysis.ipynb, set config_path = "../config/TOOL.yaml" (first cell) and run all
+#  5. Everything under "METHOD SETTINGS" can stay as it  is unless you are changing the method
+
+# EDIT FOR EACH SITE
 
 site:
   name: BARR                              # short label used in output filenames
@@ -13,6 +21,15 @@ period:
   end_year: 2025
   season_start: "05-01"   # MM-DD, first day searched each year
   season_end: "10-31"     # MM-DD, last day searched each year
+  qc:
+  # HLS scenes removed after visual QC, listed as "<sensor> <YYYY-MM-DD>". Start a new site with an empty list: []
+  # BARR: L30 2022-07-02/03 had GCC 0.49/0.43 vs same-day S30 0.34 and neighbors 0.33-0.36,
+  #       high within-AOI std (0.049), and adjacent Fmask cloud flags -> contamination missed by Fmask
+  exclude_hls_scenes:
+    - "L30 2022-07-02"
+    - "L30 2022-07-03"
+
+# METHOD SETTINGS
 
 hls:
   version: "2.0"
@@ -20,19 +37,20 @@ hls:
   max_scene_cloud_cover: 100         # scene-level filter (%); 100 = no filter, rely on Fmask
   fmask_bits: [cloud, adjacent, shadow, snow_ice, water]   # options: cirrus, cloud, adjacent, shadow, snow_ice, water
   min_valid_fraction: 0.5            # drop dates where < this fraction of AOI pixels are clear
-  # scenes removed after QC; each listed as "<sensor> <YYYY-MM-DD>"
-  # L30 2022-07-02/03: GCC 0.49/0.43 vs same-day S30 0.34 and neighbors 0.33-0.36;
-  # high within-AOI std (0.049) and adjacent Fmask cloud flags -> contamination missed by Fmask
-  exclude_scenes:
-    - "L30 2022-07-02"
-    - "L30 2022-07-03"
 
 smap:
   short_name: SPL4SMGP
   version: "008"                     # check the current version on NSIDC
+  months: [6, 7, 8]                  # months streamed (June-August)
+  snapshot: solar_noon               # solar_noon = one 3-hourly file per day, nearest local solar noon (computed from lon)
+                                     # all = all eight 3-hourly files per day (much slower)
   snow_mass_threshold: 1.0           # kg m-2; days below this count as snow-free
   early_window: ["06-01", "06-30"]   # MM-DD window for "early-season" moisture
   summer_window: ["06-01", "08-31"]  # MM-DD window for June-August mean
+
+streaming:
+  max_passes: 3                      # passes over files that failed (e.g. server throttling)
+  wait_minutes: 10                   # pause between passes
 
 phenology:
   threshold: 0.5                     # fraction of seasonal amplitude
@@ -43,5 +61,5 @@ phenology:
   spring_baseline: pooled            # pooled (median across years) or per_year
 
 paths:
-  data_dir: data         # raw downloads (should be gitignored)
+  data_dir: data         # cached downloads and extractions
   output_dir: outputs    # processed CSVs and figures
