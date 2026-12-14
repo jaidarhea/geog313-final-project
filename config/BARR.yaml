@@ -21,7 +21,8 @@ period:
   end_year: 2025
   season_start: "05-01"   # MM-DD, first day searched each year
   season_end: "10-31"     # MM-DD, last day searched each year
-  qc:
+  
+qc:
   # HLS scenes removed after visual QC, listed as "<sensor> <YYYY-MM-DD>". Start a new site with an empty list: []
   # BARR: L30 2022-07-02/03 had GCC 0.49/0.43 vs same-day S30 0.34 and neighbors 0.33-0.36,
   #       high within-AOI std (0.049), and adjacent Fmask cloud flags -> contamination missed by Fmask
